@@ -477,3 +477,20 @@ body.srch-open { overflow: hidden; }
 .promo-bar strong { color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.72rem; }
 .promo-bar i { font-style: normal; opacity: 0.6; margin: 0 0.15rem; }
 .promo-bar:hover, .promo-bar:focus-visible { background: var(--ink); }
+
+/* Jam + book pop-up */
+.qe-pop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 1rem; background: rgba(14, 32, 18, 0.55); animation: qe-fade 220ms ease-out; }
+.qe-pop-card { position: relative; width: min(460px, 100%); max-height: calc(100dvh - 2rem); overflow: auto; background: var(--cream); border: 1px solid var(--gold); border-radius: 16px; padding: 1.5rem 1.25rem 1.25rem; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); animation: qe-rise 260ms ease-out; }
+.qe-pop-x { position: absolute; top: 0.4rem; right: 0.5rem; width: 2.5rem; height: 2.5rem; border: 0; background: transparent; font-size: 1.8rem; line-height: 1; color: var(--forest); border-radius: 50%; }
+.qe-pop-x:hover, .qe-pop-x:focus-visible { background: var(--gold-light); }
+.qe-pop-kick { margin: 0 0 0.35rem; font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 600; color: var(--gold-dark); }
+.qe-pop-card h2 { font-size: 1.45rem; line-height: 1.2; margin: 0 1.5rem 1rem; }
+.qe-pop-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.qe-pop-item { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.6rem; text-decoration: none; background: #fff; border: 1px solid var(--linen); border-radius: 12px; transition: transform 160ms ease, border-color 160ms ease; }
+.qe-pop-item:hover, .qe-pop-item:focus-visible { transform: translateY(-2px); border-color: var(--gold); }
+.qe-pop-item img { width: auto; height: 150px; max-width: 100%; object-fit: contain; border-radius: 8px; }
+.qe-pop-item strong { font-family: var(--serif); color: var(--forest); font-size: 0.98rem; margin-top: 0.3rem; }
+.qe-pop-item span { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; color: var(--gold-dark); }
+@keyframes qe-fade { from { opacity: 0; } }
+@keyframes qe-rise { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .qe-pop, .qe-pop-card { animation: none; } .qe-pop-item { transition: none; } }

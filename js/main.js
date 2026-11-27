@@ -1,4 +1,49 @@
 (function () {
+  // "Jam + book" pop-up: home page only, once per visit, after the cookie notice is answered. Esc, the X, or a click outside closes it.
+  if (!/^\/(index\.html)?$/.test(location.pathname)) return;
+  var SEEN = "qe-popup-seen";
+  try { if (sessionStorage.getItem(SEEN)) return; } catch (e) {}
+  function build() {
+    var wrap = document.createElement("div");
+    wrap.className = "qe-pop";
+    wrap.innerHTML = '<div class="qe-pop-card" role="dialog" aria-modal="true" aria-labelledby="qe-pop-h">' +
+      '<button type="button" class="qe-pop-x" aria-label="Close">&times;</button>' +
+      '<p class="qe-pop-kick">Sweet things from Queen E\'s</p>' +
+      '<h2 id="qe-pop-h">Fresh jam. A book that builds leaders.</h2>' +
+      '<div class="qe-pop-pair">' +
+        '<a href="/shop/" class="qe-pop-item"><img src="/images/popup-jam.webp" width="360" height="450" alt="A jar of Queen E\'s Heirr blueberry jam"><strong>Small-batch jam</strong><span>Shop the jars</span></a>' +
+        '<a href="/judah/" class="qe-pop-item"><img src="/images/popup-book.webp" width="299" height="470" alt="The J.U.D.A.H. Leadership Model book"><strong>The J.U.D.A.H. book</strong><span>See the book</span></a>' +
+      '</div></div>';
+    var prev = document.activeElement;
+    function close() {
+      try { sessionStorage.setItem(SEEN, "1"); } catch (e) {}
+      document.removeEventListener("keydown", onKey);
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (prev && prev.focus) prev.focus();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") { close(); return; }
+      if (e.key === "Tab") {
+        var f = wrap.querySelectorAll("a[href],button");
+        if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+    wrap.addEventListener("click", function (e) { if (e.target === wrap || e.target.closest(".qe-pop-x") || e.target.closest("a")) close(); });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(wrap);
+    wrap.querySelector(".qe-pop-x").focus();
+  }
+  function whenReady() {
+    if (document.querySelector(".cookie-bar")) { setTimeout(whenReady, 1500); return; }
+    build();
+  }
+  setTimeout(whenReady, 6000);
+})();
+
+(function () {
   // Holiday promo bar. Removes itself on Tuesday, Dec 1, 2026 at 12:30 PM Central (18:30 UTC). Remove this block after the sale.
   var END = Date.UTC(2026, 11, 1, 18, 30, 0);
   var header = document.querySelector(".site-header");
