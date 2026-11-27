@@ -1,4 +1,16 @@
 (function () {
+  // Holiday promo bar. Removes itself on Tuesday, Dec 1, 2026 at 12:30 PM Central (18:30 UTC). Remove this block after the sale.
+  var END = Date.UTC(2026, 11, 1, 18, 30, 0);
+  var header = document.querySelector(".site-header");
+  if (!header || Date.now() >= END) return;
+  var bar = document.createElement("a");
+  bar.className = "promo-bar"; bar.href = "/shop/";
+  bar.innerHTML = "<strong>Black Friday</strong> <i>&bull;</i> <strong>Small Business Saturday</strong> <i>&bull;</i> <strong>Cyber Monday</strong> <i>&mdash;</i> Free shipping on orders $40+";
+  header.parentNode.insertBefore(bar, header);
+  setTimeout(function () { if (bar.parentNode) bar.parentNode.removeChild(bar); }, Math.min(END - Date.now(), 2147483000));
+})();
+
+(function () {
   const menuBtn = document.querySelector("[data-menu-btn]");
   const menu = document.querySelector("[data-menu]");
   if (menuBtn && menu) {

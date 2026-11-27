@@ -471,3 +471,9 @@ body.srch-open { overflow: hidden; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .field { grid-template-columns: minmax(0, 1fr); }
 .field select, .field input { min-width: 0; max-width: 100%; }
+
+/* Holiday promo bar (Black Friday to Cyber Monday). The script that adds it removes it on Dec 1, 2026 at 12:30 PM Central. */
+.promo-bar { display: block; background: var(--forest-deep); color: var(--gold-light); text-align: center; text-decoration: none; padding: 0.55rem 1rem; font-size: 0.78rem; letter-spacing: 0.06em; line-height: 1.4; border-bottom: 1px solid var(--gold-dark); }
+.promo-bar strong { color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.72rem; }
+.promo-bar i { font-style: normal; opacity: 0.6; margin: 0 0.15rem; }
+.promo-bar:hover, .promo-bar:focus-visible { background: var(--ink); }
