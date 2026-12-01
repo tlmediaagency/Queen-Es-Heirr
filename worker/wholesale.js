@@ -3,6 +3,7 @@
 // pays at drop-off), and she marks it delivered and paid.
 // KV: "wsvendors" (approved vendors), "wsorders" (all refill orders).
 
+import { buildOneToOne } from "./marketing.js";
 const FOREST = "#1b3b22", GOLD = "#d4af37", CREAM = "#fcfaf7", INK = "#0e2012", LINEN = "#e5dbd1";
 const SERIF = "Georgia,'Times New Roman',serif", SANS = "Helvetica,Arial,sans-serif";
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -283,6 +284,17 @@ export async function wholesaleAdminRoute(route, method, body, env, me, deps, j)
       const rec = { email, business, contact: one(body.contact, 100), phone: one(body.phone, 40), active: body.active !== false, kind: body.kind === "use" ? "use" : "resale", cert: body.cert === true, added: Date.now() };
       const i = vendors.findIndex((v) => v.email === email);
       if (i >= 0) vendors[i] = { ...vendors[i], ...rec, added: vendors[i].added }; else { if (vendors.length >= 200) return j({ error: "That is the maximum number of vendors." }, 400); vendors.push(rec); }
+      await writeList(env, "wsvendors", vendors);
+      return j({ ok: true, vendors });
+    }
+    if (route === "ws-vendor-email" && method === "POST") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const vendors = await readList(env, "wsvendors");
+      const v = vendors.find((x) => x.email === email);
+      if (!v) return j({ error: "Save the vendor first, then send the email." }, 400);
+      const mail = await buildOneToOne(env, body.fields, v.contact || v.business);
+      await sendMail(env, email, mail);
+      v.introSent = Date.now(); v.introSubject = String(mail.subject).slice(0, 150);
       await writeList(env, "wsvendors", vendors);
       return j({ ok: true, vendors });
     }

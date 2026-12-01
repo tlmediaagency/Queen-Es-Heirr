@@ -129,6 +129,19 @@ export async function readSettings(env) {
   try { return JSON.parse((await env.ADMIN_KV.get("marketing")) || "{}"); } catch { return {}; }
 }
 
+// One email to one person (used by Wholesale > Vendors). Same look as a campaign, but the unsubscribe link is a reply-by-email link.
+export async function buildOneToOne(env, fields, contactName) {
+  const f = cleanCampaign(fields);
+  const settings = await readSettings(env);
+  if (!settings.address) throw new Error("Add your mailing address first (Marketing > Email Campaigns). The law requires it in the footer of marketing emails.");
+  const built = buildCampaign(f, { site: env.SITE_URL || "https://queenesheirr.com", address: settings.address, events: [], classes: [] });
+  const first = String(contactName || "").trim().split(/\s+/)[0].replace(/[<>&"]/g, "").slice(0, 40);
+  const hi = first ? "Hi " + first + "," : "Hello,";
+  const stop = "mailto:" + (env.WS_LEADS_EMAIL || "info@queenesheirr.com") + "?subject=" + encodeURIComponent("Please stop emailing me");
+  const fill = (s) => s.split("{{UNSUB}}").join(stop).split("{{HI}}").join(hi);
+  return { subject: f.subject, html: fill(built.html), text: fill(built.text) };
+}
+
 async function context(env, deps, f, settings) {
   const ctx = { site: env.SITE_URL || "https://queenesheirr.com", address: settings.address || "", events: [], classes: [] };
   if (f.includeEvents) ctx.events = deps.upcoming(await deps.readEvents(env));
