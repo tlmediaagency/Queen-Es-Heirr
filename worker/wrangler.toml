@@ -7,3 +7,7 @@ ALLOWED_ORIGINS = "https://queenesheirr.com,https://www.queenesheirr.com"
 SITE_URL = "https://queenesheirr.com"
 SHIPPING_CENTS = "1000"
 # STRIPE_SECRET_KEY is NOT stored here. Add it in Cloudflare (Settings > Variables and Secrets) as a Secret.
+
+# Keep logs so suspicious activity (failed sign-ins, blocked floods, bad webhook signatures) can be reviewed.
+[observability]
+enabled = true

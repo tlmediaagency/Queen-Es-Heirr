@@ -8,7 +8,7 @@
 // one active price per size with the size as the price "nickname" (e.g. "8 oz").
 // Sold out: set metadata sold_out=true on the product (all sizes) or on one price (that size).
 
-import { guard, safeEqual } from "./guard.js";
+import { guard, safeEqual, secLog } from "./guard.js";
 import { CATALOG } from "./catalog.js";
 import { stdSize, CATEGORIES } from "./sizes.js";
 import { SEED } from "./seed-data.js";
@@ -567,7 +567,7 @@ async function handleWholesaleRequest(request, env, c) {
 // One-time catalog seed. Disabled unless the ADMIN_TOKEN secret is set. Idempotent: skips what exists.
 async function handleSeed(request, env, c) {
   const auth = request.headers.get("Authorization") || "";
-  if (!env.ADMIN_TOKEN || !safeEqual(auth, `Bearer ${env.ADMIN_TOKEN}`)) return json({ error: "Not found" }, 404, c.headers);
+  if (!env.ADMIN_TOKEN || !safeEqual(auth, `Bearer ${env.ADMIN_TOKEN}`)) { secLog("legacy_admin_denied", request); return json({ error: "Not found" }, 404, c.headers); }
   const out = { created: [], skipped: [], errors: [] };
   for (const p of SEED) {
     try {
@@ -609,6 +609,7 @@ async function verifyStripeSignature(secret, header, body) {
 async function handleStripeWebhook(request, env) {
   const body = await request.text();
   if (!(await verifyStripeSignature(env.STRIPE_WEBHOOK_SECRET, request.headers.get("Stripe-Signature"), body))) {
+    secLog("stripe_webhook_bad_signature", request);
     return new Response("bad signature", { status: 400 });
   }
   let evt;
@@ -672,7 +673,7 @@ async function handleStripeWebhook(request, env) {
 // One-time bulk stock: sets metadata stock=N on every active price that has no stock yet. ADMIN_TOKEN required.
 async function handleSetStock(request, env, c, url) {
   const auth = request.headers.get("Authorization") || "";
-  if (!env.ADMIN_TOKEN || !safeEqual(auth, `Bearer ${env.ADMIN_TOKEN}`)) return json({ error: "Not found" }, 404, c.headers);
+  if (!env.ADMIN_TOKEN || !safeEqual(auth, `Bearer ${env.ADMIN_TOKEN}`)) { secLog("legacy_admin_denied", request); return json({ error: "Not found" }, 404, c.headers); }
   const n = parseInt(url.searchParams.get("n"), 10);
   if (!Number.isInteger(n) || n < 0 || n > 100000) return json({ error: "Bad n" }, 400, c.headers);
   const out = { set: [], kept: [], soldOutLeftAlone: [], errors: [] };
@@ -687,7 +688,7 @@ async function handleSetStock(request, env, c, url) {
   return json(out, out.errors.length ? 502 : 200, c.headers);
 }
 
-export default {
+const worker = {
   async scheduled(event, env, ctx) {
     // Two daily triggers (12:00 and 13:00 UTC) cover daylight saving; eventReports only acts at 7 AM Central.
     const chiDay = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", day: "numeric" }).format(new Date()));
@@ -699,7 +700,7 @@ export default {
       if (chiDay === 1 && hour === 7) { try { console.log("monthly report", await monthlyReport(env, stripeGet)); } catch (e) { console.log("monthly report failed", String(e)); } }
     })());
   },
-  async fetch(request, env0, ctx) {
+  async handle(request, env0, ctx) {
     const env = { ALLOWED_ORIGINS: "https://queenesheirr.com,https://www.queenesheirr.com", SITE_URL: "https://queenesheirr.com", SHIPPING_CENTS: "1000", ...env0 };
     const url = new URL(request.url);
     const c = cors(env, request.headers.get("Origin") || "");
@@ -770,5 +771,23 @@ export default {
     if (url.pathname === "/admin/set-stock" && request.method === "POST") return handleSetStock(request, env, c, url);
     if (url.pathname === "/admin/seed" && request.method === "POST") return handleSeed(request, env, c);
     return json({ error: "Not found" }, 404, c.headers);
+  },
+};
+
+// Every response gets the basic browser protections (added only where a route has not set its own).
+const BASE_HEADERS = {
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "Cross-Origin-Resource-Policy": "same-site",
+};
+export default {
+  scheduled: worker.scheduled,
+  async fetch(request, env, ctx) {
+    const res = await worker.handle(request, env, ctx);
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(BASE_HEADERS)) if (!out.headers.has(k)) out.headers.set(k, v);
+    return out;
   },
 };

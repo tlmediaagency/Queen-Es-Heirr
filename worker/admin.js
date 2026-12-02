@@ -1,6 +1,7 @@
 // Client admin API + app. Same-origin only (served by this Worker). Login: emailed 6-digit code.
 // Needs: KV binding ADMIN_KV; secrets SESSION_SECRET, MAIL_SECRET; var ADMIN_EMAILS; var MAIL_URL (Apps Script web app URL).
 import UI from "./admin-ui.js";
+import { secLog } from "./guard.js";
 import { adminClasses, cleanClasses, adminBookings, readClasses, readBookings, publicClasses } from "./classes.js";
 import { marketingRoute } from "./marketing.js";
 import { shippingRoute } from "./shipping.js";
@@ -97,7 +98,7 @@ async function verify(request, env) {
   const email = String(b.email || "").trim().toLowerCase();
   const code = String(b.code || "").replace(/\D/g, "").slice(0, 6);
   const raw = env.ADMIN_KV && (await env.ADMIN_KV.get("otp:" + email));
-  const bad = () => j({ error: "That code did not work. Request a new one." }, 401);
+  const bad = () => { secLog("admin_code_failed", request, { email_known: emails(env).includes(email) }); return j({ error: "That code did not work. Request a new one." }, 401); };
   if (!raw || !emails(env).includes(email) || code.length !== 6) return bad();
   const o = JSON.parse(raw);
   if (o.tries >= 5) { await env.ADMIN_KV.delete("otp:" + email); return bad(); }

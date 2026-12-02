@@ -4,6 +4,10 @@
 //   3. A shared hourly cap per route, so a flood from thousands of addresses still cannot run up Stripe, Shippo or email use.
 // If Cloudflare's Rate Limiting binding named RATE_LIMITER is ever added, it is used as an extra layer automatically.
 const mem = new Map();
+// One-line JSON for the Worker logs (Cloudflare dashboard > Workers > Logs). Never includes secrets or message text.
+export function secLog(event, request, extra = {}) {
+  try { console.warn(JSON.stringify({ sec: event, path: new URL(request.url).pathname, method: request.method, ip: request.headers.get("CF-Connecting-IP") || "", country: request.headers.get("CF-IPCountry") || "", ...extra })); } catch { /* never break a request */ }
+}
 export const clientIp = (request) => request.headers.get("CF-Connecting-IP") || "unknown";
 
 // Per-isolate sliding counter. Returns true when the caller is over the limit.
@@ -54,7 +58,7 @@ const NO_LIMIT = new Set(["/stripe-webhook", "/shippo-webhook"]);   // signed ma
 
 export async function guard(request, env, url, corsHeaders) {
   const path = url.pathname, method = request.method;
-  const reply = (status, msg, extra = {}) => new Response(JSON.stringify({ error: msg }), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders, ...extra } });
+  const reply = (status, msg, extra = {}) => { secLog(status === 405 ? "bad_method" : status === 413 ? "body_too_large" : "rate_limited", request, { status }); return new Response(JSON.stringify({ error: msg }), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders, ...extra } }); };
   if (!["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"].includes(method)) return reply(405, "Method not allowed");
   if (NO_LIMIT.has(path) || method === "OPTIONS") return null;
   const ip = clientIp(request);
