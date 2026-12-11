@@ -540,3 +540,6 @@ html { scroll-behavior: smooth; }
 .holiday-flex figure { margin: 0; width: 100%; max-width: 340px; border-radius: 14px; overflow: hidden; border: 4px solid #fff; box-shadow: 0 8px 22px rgba(20, 45, 25, 0.2); }
 .holiday-flex img { display: block; width: 100%; height: auto; }
 .holiday-flex .holiday-lede { margin: 0 auto 1.2rem; }
+.is-holiday .hero > img.portrait { display: none; }
+.is-holiday .hero { grid-template-columns: 1fr; max-width: 46rem; text-align: center; }
+.is-holiday .hero .row { justify-content: center; }
