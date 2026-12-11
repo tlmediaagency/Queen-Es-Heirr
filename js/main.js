@@ -56,6 +56,19 @@
 })();
 
 (function () {
+  // Christmas theme. Removes itself after Dec 26, 2026 (Central). Delete this block, the .holiday CSS, the #holiday section in index.html, and images/holiday-*.webp afterward.
+  var END = Date.UTC(2026, 11, 27, 6, 0, 0);
+  var header = document.querySelector(".site-header");
+  if (!header || Date.now() >= END) { var old = document.getElementById("holiday"); if (old && old.parentNode) old.parentNode.removeChild(old); return; }
+  document.documentElement.classList.add("is-holiday");
+  var bar = document.createElement("a");
+  bar.className = "holiday-bar"; bar.href = "/shop/";
+  bar.innerHTML = "&#127876; <strong>Merry Christmas from Queen E's Heirr</strong> &#127876; <span>Gifts and goodies are in the shop</span>";
+  header.parentNode.insertBefore(bar, header);
+  setTimeout(function () { document.documentElement.classList.remove("is-holiday"); if (bar.parentNode) bar.parentNode.removeChild(bar); var h = document.getElementById("holiday"); if (h && h.parentNode) h.parentNode.removeChild(h); }, Math.min(END - Date.now(), 2147483000));
+})();
+
+(function () {
   const menuBtn = document.querySelector("[data-menu-btn]");
   const menu = document.querySelector("[data-menu]");
   if (menuBtn && menu) {
