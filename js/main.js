@@ -65,8 +65,9 @@
   bar.className = "holiday-bar"; bar.href = "/shop/";
   bar.innerHTML = "&#127876; <strong>Merry Christmas from Queen E's Heirr</strong> &#127876; <span>Gifts and goodies are in the shop</span>";
   header.parentNode.insertBefore(bar, header);
-  var pt = document.querySelector("img.portrait[src$='lykinda.jpg']");
+  var pt = document.querySelector("img.portrait[src$='/images/lykinda.jpg']");
   if (pt && document.getElementById("holiday")) { pt.src = "/images/holiday-6.webp"; pt.alt = "LyKinda Thibodeaux under a red Christmas bow"; }
+  else if (pt && location.pathname.indexOf("/about") === 0) { pt.src = "/images/holiday-18.webp"; pt.alt = "LyKinda Thibodeaux on a porch dressed for Christmas"; }
   setTimeout(function () { document.documentElement.classList.remove("is-holiday"); if (bar.parentNode) bar.parentNode.removeChild(bar); var h = document.getElementById("holiday"); if (h && h.parentNode) h.parentNode.removeChild(h); }, Math.min(END - Date.now(), 2147483000));
 })();
 
