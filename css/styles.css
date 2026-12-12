@@ -543,3 +543,6 @@ html { scroll-behavior: smooth; }
 .is-holiday .hero > img.portrait { display: none; }
 .is-holiday .hero { grid-template-columns: 1fr; max-width: 46rem; text-align: center; }
 .is-holiday .hero .row { justify-content: center; }
+.holiday-contact { margin: 1.2rem auto 1.6rem; max-width: 260px; text-align: center; }
+.holiday-contact img { display: block; width: 100%; height: auto; border-radius: 14px; border: 4px solid #fff; box-shadow: 0 8px 22px rgba(20, 45, 25, 0.2); }
+.holiday-contact figcaption { margin-top: 0.6rem; font-size: 0.9rem; color: var(--muted); font-style: italic; }
