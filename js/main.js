@@ -56,7 +56,7 @@
 })();
 
 (function () {
-  // Christmas theme. Removes itself after Dec 26, 2026 (Central). Delete this block, the .holiday CSS, the .holiday-only sections (index.html, support/index.html), js/snow.js, and images/holiday-*.webp afterward.
+  // Christmas theme. Removes itself after Dec 26, 2026 (Central). Delete this block, the .holiday CSS, the .holiday-only sections (index.html, support/index.html) (snow.js runs until Jan 31, 2027 on its own, so delete it separately then), and images/holiday-*.webp afterward.
   var END = Date.UTC(2026, 11, 27, 6, 0, 0);
   var header = document.querySelector(".site-header");
   function gone() { var l = document.querySelectorAll(".holiday-only"); for (var i = 0; i < l.length; i++) if (l[i].parentNode) l[i].parentNode.removeChild(l[i]); }

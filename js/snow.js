@@ -1,9 +1,9 @@
 /* Christmas snow (home page only). Flakes fall at different sizes and speeds, bounce off mouse/touch points,
-   and pile up on buttons and the holiday photo frame. Switches itself off after Dec 26, 2026 (Central) and for
+   and pile up on buttons and the holiday photo frame. Switches itself off after Jan 31, 2027 (Central) and for
    visitors who prefer reduced motion. Delete this file and its <script> tag in index.html after the season. */
 (function () {
   "use strict";
-  var END = Date.UTC(2026, 11, 27, 6, 0, 0);
+  var END = Date.UTC(2027, 1, 1, 6, 0, 0); // after Jan 31, 2027 (Central)
   if (Date.now() >= END) return;
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
