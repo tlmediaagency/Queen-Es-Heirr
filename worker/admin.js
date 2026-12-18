@@ -287,7 +287,7 @@ export async function handleAdmin(request, env, url, d) {
     if (dv) return dv;
     const eo = await eventOrdersRoute(route, request.method, body, env, me, { stripeGet }, j);
     if (eo) return eo;
-    const wa = await wholesaleAdminRoute(route, request.method, body, env, me, { loadCatalog, stdSize }, j);
+    const wa = await wholesaleAdminRoute(route, request.method, body, env, me, { loadCatalog, stdSize, origin: url.origin }, j);
     if (wa) return wa;
     if (route === "products" && request.method === "GET") {
       const [pa, ph, pr] = await Promise.all([

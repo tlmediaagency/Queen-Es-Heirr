@@ -82,8 +82,9 @@
     var top = h("p", { "class": "center" }, [h("button", { "class": "btn ghost", type: "button", text: "Sign out", onclick: function () { signOut(); login(); } })]);
     if (note) root.appendChild(h("p", { "class": "ws-card", role: "status", text: note }));
     var focus = qs.get("order");
-    var open = me.orders.filter(function (o) { return o.status !== "delivered" && o.status !== "cancelled"; });
-    var past = me.orders.filter(function (o) { return o.status === "delivered" || o.status === "cancelled"; });
+    var isPast = function (o) { return o.status === "delivered" || o.status === "cancelled" || (o.invoice && o.paid); };
+    var open = me.orders.filter(function (o) { return !isPast(o); });
+    var past = me.orders.filter(isPast);
     root.appendChild(refillForm());
     if (open.length) { root.appendChild(h("h2", { text: "Open orders" })); open.forEach(function (o) { root.appendChild(orderCard(o, o.id === focus)); }); }
     if (past.length) { root.appendChild(h("h2", { text: "Past orders" })); past.forEach(function (o) { root.appendChild(orderCard(o, false)); }); }
@@ -100,6 +101,11 @@
     if (o.ownerNote) box.appendChild(h("p", { text: "Note from LyKinda: " + o.ownerNote }));
     var acts = h("div", { "class": "ws-actions" });
     function pay() { say(m, "Opening secure payment..."); api("POST", "/ws/pay", { id: o.id }).then(function (r) { location.href = r.url; }).catch(function (er) { say(m, er.message, true); }); }
+    if (o.invoice) {
+      box.appendChild(h("p", { "class": "muted", text: "Invoice " + o.invoice.number + (o.invoice.due ? " · due " + day(o.invoice.due) : "") }));
+      if (!o.paid && o.status === "invoiced") acts.appendChild(h("button", { "class": "btn", type: "button", text: "Pay by card", onclick: pay }));
+      if (o.paid) box.appendChild(h("p", { "class": "muted", text: "Paid. Thank you!" }));
+    }
     if (o.status === "requested") box.appendChild(h("p", { "class": "muted", text: "LyKinda is reviewing this. You'll get an email with the final quote and drop-off date to approve." }));
     if (o.status === "confirmed") {
       box.appendChild(h("p", { text: "How would you like to pay?" }));

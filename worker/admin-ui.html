@@ -217,7 +217,7 @@ var GROUPS = [
   ["Orders & Reports", [["orders", "Orders"], ["requests", "Requests"], ["ledger", "Ledger"], ["reports", "Reports"], ["eventpickups", "Event Pickups"]]],
   ["Products", [["products", "Products"]]],
   ["Shipping", [["toship", "To Ship"], ["shipped", "Shipped"], ["shipsetup", "Shipping Setup"], ["todeliver", "To Deliver"]]],
-  ["Wholesale", [["wsorders", "Refill Orders"], ["wsvendors", "Vendors"]]],
+  ["Wholesale", [["wsorders", "Refill Orders"], ["wsinvoices", "Invoices"], ["wsvendors", "Vendors"], ["wsaffils", "Affiliations"]]],
   ["Events", [["events", "Events"]]],
   ["Classes & Bookings", [["classes", "Classes"], ["bookings", "Bookings"]]],
   ["Programs", [["services", "Program Pricing"], ["bookinv", "Booking Invoices"]]],
@@ -262,7 +262,7 @@ function start() {
   var ab = helpBox(current); if (ab) top.push(ab);
   top.push(body);
   shell(top);
-  ({ orders: viewOrders, products: viewProducts, requests: viewRequests, classes: viewClasses, bookings: viewBookings, events: viewEvents, ledger: viewLedger, reports: viewReports, sale: viewSale, eventpickups: viewEventPickups, subscribers: viewSubscribers, campaigns: viewCampaigns, toship: viewToShip, shipped: viewShipped, shipsetup: viewShipSetup, services: viewServices, bookinv: viewBookingInvoices, discounts: viewDiscounts, todeliver: viewToDeliver, blog: viewBlog, wsorders: viewWsOrders, wsvendors: viewWsVendors, help: viewHelp })[current](body);
+  ({ wsinvoices: viewWsInvoices, wsaffils: viewWsAffils, orders: viewOrders, products: viewProducts, requests: viewRequests, classes: viewClasses, bookings: viewBookings, events: viewEvents, ledger: viewLedger, reports: viewReports, sale: viewSale, eventpickups: viewEventPickups, subscribers: viewSubscribers, campaigns: viewCampaigns, toship: viewToShip, shipped: viewShipped, shipsetup: viewShipSetup, services: viewServices, bookinv: viewBookingInvoices, discounts: viewDiscounts, todeliver: viewToDeliver, blog: viewBlog, wsorders: viewWsOrders, wsvendors: viewWsVendors, help: viewHelp })[current](body);
   keepAwake(current === "sale");
 }
 
@@ -298,6 +298,10 @@ var HELP = {
     tips: ["Delivery is offered on the website when the customer's ZIP code is in a town you checked.", "Customers pay by card at checkout, then you contact them to arrange a time."], kw: "local delivery town zip" },
   wsorders: { about: "Refill orders from your wholesale vendors (stores that sell your jars).",
     how: ["Vendors send refill requests from the wholesale portal.", "Open one, adjust the items, set a drop-off date, and send the quote.", "The store approves it and chooses to pay by card or at drop-off.", "Mark delivered when you drop it off, then Mark paid (check) or Mark paid (cash) if they pay you directly."], tips: ["Use Cancel to cancel an order and Reopen to bring one back."], kw: "wholesale refill stores vendors quote drop off" },
+  wsinvoices: { about: "Bill a wholesale vendor without waiting for them to send a refill request (a route program, a special order, anything).",
+    how: ["Pick the vendor, then add lines: choose a jar from the list or add a custom line with your own description and price.", "Optionally set a due date and a note, then click Create invoice. It is emailed with a Pay by card button.", "If they pay another way, click Mark paid (check) or Mark paid (cash). Use Resend email to send it again."], tips: ["Card payments mark the invoice paid by themselves.", "Vendors also see their invoices in the wholesale portal."], kw: "wholesale invoice bill route program pay vendor" },
+  wsaffils: { about: "Tags for the groups or organizations your vendors belong to, like PWST, so you can spot them and serve them first when you have something special.",
+    how: ["Type a name (and an optional note) and click Add tag.", "Open Wholesale > Vendors, then Edit a vendor and tick the tags that fit.", "Use the Vendors list filter to see every vendor with a tag."], tips: ["Tags show up on the vendor, on their orders and invoices, and in your new-request emails."], kw: "affiliation tag group organization pwst priority vendors" },
   wsvendors: { about: "The stores that are allowed to sign in to your wholesale portal.",
     how: ["Add a store after you have approved them: name, email and details, then Save vendor.", "Tick “Email this vendor an introduction” to pick a template (introduction, welcome, or follow-up), change it, and send it as you save.", "Use Edit to change a store, or Remove to take their access away."], tips: ["Only vendors listed here can sign in. They get a sign-in code by email."], kw: "wholesale portal store login approve" },
   events: { about: "Your list of pickup events and selling events (farmers markets, pop-ups). Pickup orders and sale reports are tied to these.",
@@ -1153,6 +1157,7 @@ function viewWsOrders(n) {
   loading(n);
   api("GET", "ws-orders").then(function (d) {
     clear(n);
+    d.orders = d.orders.filter(function (o) { return !o.invoice; });
     var show = "open";
     var filt = h("select", { "aria-label": "Show" }, [["open", "Open orders"], ["all", "All orders"]].map(function (o) { return h("option", { value: o[0], text: o[1] }); }));
     var list = h("div");
@@ -1226,6 +1231,7 @@ function viewWsOrders(n) {
       if (o.status === "cancelled") acts.push(h("button", { "class": "btn small", text: "Reopen", onclick: function () { go("reopen"); } }));
       [h("div", { style: "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap" }, [h("strong", { text: o.business }), h("span", { "class": "pill" + (o.status === "requested" ? " event" : ""), text: WS_STATUS[o.status] + (o.paid ? " · Paid" : "") })]),
         h("p", { "class": "muted", text: [o.contact, o.vendor, o.phone].filter(Boolean).join(" · ") + " · requested " + new Date(o.created).toLocaleDateString() }),
+        affilBadges(o.affils, d.affils),
         o.note ? h("p", { text: "Their note: " + o.note }) : null,
         h("p", { "class": "muted", style: (o.kind === "use" || !o.cert) ? "color:#9b1c1c;font-weight:600" : "", text: o.kind === "use" ? "Uses the product in their business (restaurant/service). Sales tax may apply, so check with your accountant. This portal does not add tax." : (o.cert ? "Resells in their store. Resale certificate on file, no tax." : "Resells in their store, but NO resale certificate on file yet. Get one before treating this as tax-free.") }),
         o.pay ? h("p", { "class": "muted", text: "Vendor chose: " + (o.pay === "card" ? "pay by card online" : "pay at drop-off") }) : null,
@@ -1240,6 +1246,136 @@ function viewWsOrders(n) {
     draw();
   }).catch(function (er) { failed(n, er); });
 }
+/* WHOLESALE: affiliation tags (shared badge helper, tag manager) */
+function affilBadges(ids, affils) {
+  var names = (ids || []).map(function (id) { var a = (affils || []).filter(function (x) { return x.id === id; })[0]; return a ? a.name : ""; }).filter(Boolean);
+  if (!names.length) return null;
+  return h("p", { style: "display:flex;gap:6px;flex-wrap:wrap;margin:4px 0" }, names.map(function (t) { return h("span", { "class": "pill", style: "background:#f3e7c4;color:#3b2f00;border:1px solid #d4af37", text: "★ " + t }); }));
+}
+function viewWsAffils(n) {
+  loading(n);
+  Promise.all([api("GET", "ws-affils"), api("GET", "ws-vendors")]).then(function (res) {
+    clear(n);
+    var affils = res[0].affils, vendors = res[1].vendors;
+    var msg = h("p", { "class": "msg", role: "status" }), list = h("div");
+    var name = h("input", { placeholder: "Tag name, like PWST", maxlength: 40, "aria-label": "Tag name" }), note = h("input", { placeholder: "Note (optional): what this group is", maxlength: 200, "aria-label": "Note" });
+    n.appendChild(h("p", { "class": "muted", text: "Tags for the organizations or groups your vendors belong to. Tag a vendor from Wholesale > Vendors > Edit. Anything special you offer can go to tagged vendors first." }));
+    n.appendChild(h("div", { "class": "card" }, [h("h3", { text: "Add a tag" }), name, note,
+      h("button", { "class": "btn small primary", text: "Add tag", onclick: function () {
+        msg.className = "msg"; msg.textContent = "Saving...";
+        api("POST", "ws-affil", { name: name.value, note: note.value }).then(function (r) { affils = r.affils; name.value = ""; note.value = ""; msg.className = "msg ok"; msg.textContent = "Added."; draw(); }).catch(function (er) { msg.className = "msg err"; msg.textContent = er.message; });
+      } }), msg]));
+    n.appendChild(list);
+    function draw() {
+      clear(list);
+      if (!affils.length) list.appendChild(h("p", { "class": "muted", text: "No tags yet. Add your first one above." }));
+      affils.forEach(function (a) {
+        var members = vendors.filter(function (v) { return (v.affils || []).indexOf(a.id) > -1; });
+        list.appendChild(h("div", { "class": "card" }, [h("strong", { text: "★ " + a.name }),
+          a.note ? h("p", { "class": "muted", text: a.note }) : null,
+          h("p", { "class": "muted", text: members.length ? members.length + " vendor" + (members.length === 1 ? "" : "s") + ": " + members.map(function (v) { return v.business; }).join(", ") : "No vendors tagged yet." }),
+          h("p", null, [h("button", { "class": "btn small", text: "Rename", onclick: function () {
+              var nn = prompt("New name for this tag:", a.name); if (nn == null) return;
+              api("POST", "ws-affil", { id: a.id, name: nn, note: a.note || "" }).then(function (r) { affils = r.affils; draw(); }).catch(function (er) { toast(er.message); }); } }),
+            h("button", { "class": "btn small", text: "Delete", onclick: function () {
+              if (!confirm("Delete the tag " + a.name + "? It will be removed from " + members.length + " vendor(s).")) return;
+              api("POST", "ws-affil", { id: a.id, op: "delete" }).then(function (r) { affils = r.affils; vendors = r.vendors; draw(); }).catch(function (er) { toast(er.message); }); } })])]));
+      });
+    }
+    draw();
+  }).catch(function (er) { failed(n, er); });
+}
+/* WHOLESALE: invoices created by you, no vendor request needed */
+function viewWsInvoices(n) {
+  loading(n);
+  api("GET", "ws-orders").then(function (d) {
+    clear(n);
+    var invoices = d.orders.filter(function (o) { return o.invoice; });
+    var lines = [], msg = h("p", { "class": "msg", role: "status" });
+    var affilOf = {}; d.vendors.forEach(function (v) { affilOf[v.email] = v.affils || []; });
+    var vsel = h("select", { "aria-label": "Vendor" }, [h("option", { value: "", text: "Choose a vendor..." })].concat(d.vendors.filter(function (v) { return v.active; }).map(function (v) {
+      var tags = (affilOf[v.email] || []).map(function (id) { var a = (d.affils || []).filter(function (x) { return x.id === id; })[0]; return a ? a.name : ""; }).filter(Boolean);
+      return h("option", { value: v.email, text: v.business + (tags.length ? " ★ " + tags.join(", ") : "") }); })));
+    var due = h("input", { type: "date", min: d.today, "aria-label": "Due date" });
+    var note = h("textarea", { rows: 2, maxlength: 500, placeholder: "Note to the vendor (optional)", "aria-label": "Note" });
+    var sendBox = h("input", { type: "checkbox", checked: true });
+    var linesBox = h("div"), totalEl = h("strong"), list = h("div");
+    function sum() { return lines.reduce(function (t, l) { return t + l.qty * l.unitCents; }, 0); }
+    function drawLines() {
+      clear(linesBox);
+      lines.forEach(function (l, i) {
+        var desc = h("input", { value: l.name, maxlength: 120, placeholder: "Description", style: "flex:1;min-width:160px", "aria-label": "Description" });
+        var q = h("input", { type: "number", min: 1, max: 500, value: l.qty, style: "width:70px", "aria-label": "Quantity" });
+        var p = h("input", { type: "number", step: "0.01", min: 0, value: l.unitCents ? (l.unitCents / 100).toFixed(2) : "", placeholder: "0.00", style: "width:96px", "aria-label": "Price each" });
+        desc.addEventListener("input", function () { l.name = desc.value; });
+        q.addEventListener("input", function () { l.qty = Math.max(1, parseInt(q.value, 10) || 1); totalEl.textContent = "Total " + money2(sum()); });
+        p.addEventListener("input", function () { l.unitCents = Math.max(0, Math.round(parseFloat(p.value || "0") * 100)); totalEl.textContent = "Total " + money2(sum()); });
+        linesBox.appendChild(h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0" }, [q, "x", desc, "$", p, h("button", { "class": "btn small", type: "button", text: "Remove", onclick: function () { lines.splice(i, 1); drawLines(); } })]));
+      });
+      totalEl.textContent = "Total " + money2(sum());
+    }
+    var catSel = h("select", { "aria-label": "Add a jar from the catalog" }, [h("option", { value: "", text: "Add a jar from the catalog..." })]);
+    d.catalog.forEach(function (p) { p.sizes.forEach(function (s) { catSel.appendChild(h("option", { value: p.id + "|" + s.label, text: p.name + " (" + s.label + ") " + money2(s.cents) })); }); });
+    catSel.addEventListener("change", function () {
+      if (!catSel.value) return; var k = catSel.value.split("|"), p = d.catalog.filter(function (x) { return x.id === k[0]; })[0], s = p.sizes.filter(function (z) { return z.label === k[1]; })[0];
+      lines.push({ id: p.id, size: s.label, name: p.name + " (" + s.label + ")", qty: 1, unitCents: s.cents }); catSel.value = ""; drawLines();
+    });
+    var create = h("button", { "class": "btn small primary", type: "button", text: "Create invoice", onclick: function () {
+      if (!vsel.value) { msg.className = "msg err"; msg.textContent = "Choose a vendor first."; return; }
+      var ok = lines.filter(function (l) { return l.name.trim() && l.unitCents > 0; });
+      if (!lines.length || ok.length !== lines.length) { msg.className = "msg err"; msg.textContent = "Add at least one line, and give every line a description and a price."; return; }
+      if (!confirm("Create this invoice for " + money2(sum()) + (sendBox.checked ? " and email it to the vendor now?" : "? (It will not be emailed.)"))) return;
+      create.disabled = true; msg.className = "msg"; msg.textContent = "Creating...";
+      api("POST", "ws-invoice", { email: vsel.value, lines: lines, due: due.value, ownerNote: note.value, send: sendBox.checked }).then(function (r) {
+        r.order.affils = affilOf[r.order.vendor] || [];
+        invoices.unshift(r.order); lines = []; drawLines(); vsel.value = ""; due.value = ""; note.value = "";
+        msg.className = "msg ok"; msg.textContent = "Invoice " + r.order.invoice.number + " created." + (r.emailed ? " Email sent to the vendor." : "") + (r.emailError ? " The email did not send: " + r.emailError + " You can use Resend email later." : "");
+        draw();
+      }).catch(function (er) { msg.className = "msg err"; msg.textContent = er.message; }).then(function () { create.disabled = false; });
+    } });
+    n.appendChild(h("p", { "class": "muted", text: "Bill a vendor without waiting for a refill request. They get an email with a Pay by card button, and the invoice also shows in their wholesale portal. Card payments mark it paid automatically." }));
+    n.appendChild(h("div", { "class": "card" }, [h("h3", { text: "New invoice" }), h("label", null, ["Vendor", vsel]), linesBox, totalEl,
+      h("p", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [catSel, h("button", { "class": "btn small", type: "button", text: "+ Custom line", onclick: function () { lines.push({ name: "", qty: 1, unitCents: 0 }); drawLines(); } })]),
+      h("label", null, ["Due date (optional)", due]), note, h("label", { "class": "chk" }, [sendBox, "Email it to the vendor now"]), create, msg]));
+    n.appendChild(h("h3", { text: "Invoices" }));
+    n.appendChild(list);
+    drawLines();
+    function status(o) { return o.paid ? "Paid" + (o.paid.method !== "card" ? " (" + o.paid.method + ")" : "") : o.status === "cancelled" ? "Cancelled" : (o.invoice.due && o.invoice.due < d.today ? "Overdue" : "Unpaid"); }
+    function draw() {
+      clear(list);
+      if (!invoices.length) list.appendChild(h("p", { "class": "muted", text: "No invoices yet." }));
+      invoices.forEach(function (o) { list.appendChild(card(o)); });
+    }
+    function card(o) {
+      var box = h("div", { "class": "card" }), m = h("p", { "class": "msg", role: "status" });
+      function go(action, extra) {
+        m.className = "msg"; m.textContent = "Working...";
+        return api("POST", "ws-order", Object.assign({ id: o.id, action: action }, extra || {})).then(function (r) {
+          var i = invoices.indexOf(o); invoices[i] = Object.assign({}, o, r.order); var fresh = card(invoices[i]); box.parentNode.replaceChild(fresh, box);
+          var mm = fresh.querySelector(".msg"); mm.className = "msg ok"; mm.textContent = "Saved." + (r.emailed ? " Email sent." : "") + (r.emailError ? " The email did not send: " + r.emailError : "");
+        }).catch(function (er) { m.className = "msg err"; m.textContent = er.message; });
+      }
+      var open = !o.paid && o.status === "invoiced", acts = [];
+      if (open) {
+        acts.push(h("button", { "class": "btn small primary", text: "Resend email", onclick: function () { if (confirm("Email this invoice to " + o.vendor + " again?")) go("resend"); } }));
+        acts.push(h("button", { "class": "btn small", text: "Mark paid (check)", onclick: function () { go("paid", { paidMethod: "check" }); } }));
+        acts.push(h("button", { "class": "btn small", text: "Mark paid (cash)", onclick: function () { go("paid", { paidMethod: "cash" }); } }));
+        acts.push(h("button", { "class": "btn small", text: "Cancel invoice", onclick: function () { if (confirm("Cancel invoice " + o.invoice.number + "?")) go("cancel", { email: confirm("Email the vendor that it was cancelled?") }); } }));
+      }
+      if (o.status === "cancelled" && !o.paid) acts.push(h("button", { "class": "btn small", text: "Reopen", onclick: function () { go("reopen"); } }));
+      [h("div", { style: "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap" }, [h("strong", { text: o.invoice.number + " · " + o.business }), h("span", { "class": "pill", text: status(o) })]),
+        h("p", { "class": "muted", text: [o.contact, o.vendor].filter(Boolean).join(" · ") + " · created " + new Date(o.created).toLocaleDateString() + (o.invoice.due ? " · due " + o.invoice.due : "") + (o.invoice.sentAt ? " · emailed " + new Date(o.invoice.sentAt).toLocaleDateString() : " · not emailed yet") }),
+        affilBadges(o.affils, d.affils),
+        h("div", null, o.lines.map(function (l) { return h("div", { style: "display:flex;justify-content:space-between;gap:8px" }, [h("span", { text: l.qty + " x " + l.name }), h("span", { text: money2(l.qty * l.unitCents) })]); })),
+        h("p", null, [h("strong", { text: "Total " + money2(o.lines.reduce(function (t, l) { return t + l.qty * l.unitCents; }, 0)) })]),
+        o.ownerNote ? h("p", { "class": "muted", text: "Note: " + o.ownerNote }) : null,
+        acts.length ? h("p", { "class": "noprint", style: "display:flex;gap:8px;flex-wrap:wrap" }, acts) : null, m
+      ].forEach(function (x) { if (x) box.appendChild(x); });
+      return box;
+    }
+    draw();
+  }).catch(function (er) { failed(n, er); });
+}
 var VENDOR_TEMPLATES = [
   ["intro", "Introduction: who we are, pricing, delivery, portal", { subject: "Stocking Queen E's Heirr: how wholesale works", preheader: "Who we are, pricing, delivery and your reorder portal.", headline: "Welcome to Queen E's Heirr Wholesale", body: "Thank you for your interest in carrying Queen E's Heirr! Here is everything in one place.\n\nWho we are: Queen E's Heirr is a Black woman-owned, family-owned small business in Slidell, Louisiana. We make small-batch jams and pickled goods from family recipes, fresh seasonal fruit, and ingredients sourced as close to home as we can.\n\nWhat we offer: Jams (like blueberry, strawberry, peach, raspberry, apple, blackberry, peppered, and pineapple mango) and pickled goods. Most jars come in a regular 8 oz and a large 12 oz, and a 4 oz specialty jar is great for sampling and gifting.\n\nCost: Wholesale is $2.00 off our retail price on every jar. Sales tax is added when it applies; please send your reseller or tax ID with your request. [Add any minimum order or case size here.]\n\nFlavor rotation: Our flavors follow the fruit, so most are seasonal and the lineup rotates through the year. Availability is confirmed on every quote, and we are happy to tell you what is coming next.\n\nDelivery options: Local drop-off is available in the St. Tammany area, and we ship by USPS everywhere else, priced by ZIP code. Orders are made in small batches and usually take about 5 business days to prepare. [Adjust for this vendor.]\n\nYour vendor portal: Once you are approved, you can reorder anytime at queenesheirr.com/wholesale/portal. Sign in with your email, we send you a code, pick your jars, and you get an instant quote. We confirm your drop-off date, then you approve it and pay by card, by check, or at drop-off.\n\nTo get started, send us a wholesale request and we will email you a quote to approve. Questions? Just reply to this email.\n\nWith gratitude,\nLyKinda and the Queen E's family", buttonLabel: "Request a Wholesale Quote", buttonUrl: "https://queenesheirr.com/wholesale/", greet: true }],
   ["approved", "Welcome: you are approved, here is your portal", { subject: "You are approved: welcome to Queen E's Heirr wholesale", preheader: "Your vendor portal is ready.", headline: "Welcome to the Family", body: "Great news: you are approved to stock Queen E's Heirr! Welcome to the family.\n\nYour vendor portal is ready. Go to queenesheirr.com/wholesale/portal, enter this email address, and we will send you a sign-in code. From there you can pick your jars and get an instant quote any time you need to refill.\n\nHere is how a reorder works: you send a refill request, we confirm it and set your drop-off date, then you approve it and pay by card, by check, or at drop-off. Orders are made in small batches and usually take about 5 business days to prepare. [Adjust for this vendor.]\n\nFlavors follow the fruit, so some are seasonal and may come and go. We will confirm availability on every quote.\n\nIf you need anything at all, just reply to this email. We are so glad to have you.\n\nWith gratitude,\nLyKinda and the Queen E's family", buttonLabel: "Open the Vendor Portal", buttonUrl: "https://queenesheirr.com/wholesale/portal/", greet: true }],
@@ -1249,11 +1385,16 @@ function viewWsVendors(n) {
   loading(n);
   api("GET", "ws-vendors").then(function (d) {
     clear(n);
-    var vendors = d.vendors;
+    var vendors = d.vendors, affils = d.affils || [];
     n.appendChild(h("p", { "class": "muted", text: "Only vendors listed here can sign in to the wholesale portal (with a code emailed to them). Add a store after you've approved them." }));
     var f = { business: h("input", { placeholder: "Business name" }), contact: h("input", { placeholder: "Contact name" }), email: h("input", { type: "email", placeholder: "Email (their sign-in)" }), phone: h("input", { type: "tel", placeholder: "Phone" }),
       kind: h("select", { "aria-label": "Type" }, [h("option", { value: "resale", text: "Resells it in their store" }), h("option", { value: "use", text: "Uses it in their restaurant or service" })]), cert: h("input", { type: "checkbox" }) };
     var msg = h("p", { "class": "msg", role: "status" }), list = h("div");
+    var tagBoxes = affils.map(function (a) { return { id: a.id, el: h("input", { type: "checkbox" }), name: a.name }; });
+    var tagRow = tagBoxes.length ? h("div", null, [h("label", { text: "Affiliations" }), h("div", { style: "display:flex;gap:12px;flex-wrap:wrap" }, tagBoxes.map(function (t) { return h("label", { "class": "chk" }, [t.el, "★ " + t.name]); }))]) : h("p", { "class": "muted", text: "Tip: create tags like PWST under Wholesale > Affiliations, then tag vendors here." });
+    function pickedTags() { return tagBoxes.filter(function (t) { return t.el.checked; }).map(function (t) { return t.id; }); }
+    var filt = h("select", { "aria-label": "Filter by affiliation" }, [h("option", { value: "", text: "All vendors" })].concat(affils.map(function (a) { return h("option", { value: a.id, text: "★ " + a.name }); })));
+    filt.addEventListener("change", function () { draw(); });
     // Optional: send an introduction email to the vendor as they are saved
     var sendOn = h("input", { type: "checkbox" }), E = null, panel = h("div", { style: "display:none;gap:12px;margin-top:10px" }), pframe = null, pmsg = h("p", { "class": "msg", role: "status" }), ptimer = null, dirty = false;
     function emailFields() { return { subject: E.subject, preheader: E.preheader, headline: E.headline, body: E.body, bodyHtml: E.bodyHtml || "", imageUrl: "", buttonLabel: E.buttonLabel, buttonUrl: E.buttonUrl, greet: true, includeEvents: false, includeClasses: false }; }
@@ -1287,31 +1428,34 @@ function viewWsVendors(n) {
     }
     function loadTpl(id) { var t = VENDOR_TEMPLATES.filter(function (x) { return x[0] === id; })[0]; E = Object.assign({ tpl: id, bodyHtml: "" }, t[2]); dirty = false; drawPanel(); }
     sendOn.addEventListener("change", function () { if (sendOn.checked) { if (!E) loadTpl("intro"); panel.style.display = "grid"; } else panel.style.display = "none"; });
-    n.appendChild(h("div", { "class": "card" }, [h("h3", { text: "Add or update a vendor" }), f.business, f.contact, f.email, f.phone, h("label", null, ["Type of buyer", f.kind]), h("label", { "class": "chk" }, [f.cert, "Resale certificate on file"]),
+    n.appendChild(h("div", { "class": "card" }, [h("h3", { text: "Add or update a vendor" }), f.business, f.contact, f.email, f.phone, h("label", null, ["Type of buyer", f.kind]), h("label", { "class": "chk" }, [f.cert, "Resale certificate on file"]), tagRow,
       h("label", { "class": "chk" }, [sendOn, "Email this vendor an introduction when I save"]), panel,
       h("button", { "class": "btn small primary", text: "Save vendor", onclick: function () {
         var addr = f.email.value.trim().toLowerCase(), wantMail = sendOn.checked;
         if (wantMail && !confirm("Save this vendor and send “" + E.subject + "” to " + addr + " now?")) return;
         msg.className = "msg"; msg.textContent = "Saving...";
-        api("POST", "ws-vendor", { business: f.business.value, contact: f.contact.value, email: f.email.value, phone: f.phone.value, kind: f.kind.value, cert: f.cert.checked }).then(function (r) {
-          vendors = r.vendors; Object.keys(f).forEach(function (k) { if (k === "cert") f[k].checked = false; else if (k !== "kind") f[k].value = ""; }); draw();
+        api("POST", "ws-vendor", { business: f.business.value, contact: f.contact.value, email: f.email.value, phone: f.phone.value, kind: f.kind.value, cert: f.cert.checked, affils: pickedTags() }).then(function (r) {
+          vendors = r.vendors; Object.keys(f).forEach(function (k) { if (k === "cert") f[k].checked = false; else if (k !== "kind") f[k].value = ""; }); tagBoxes.forEach(function (t) { t.el.checked = false; }); draw();
           if (!wantMail) { msg.className = "msg ok"; msg.textContent = "Saved."; return; }
           msg.textContent = "Saved. Sending the email...";
           return api("POST", "ws-vendor-email", { email: addr, fields: emailFields() }).then(function (r2) { vendors = r2.vendors; draw(); sendOn.checked = false; panel.style.display = "none"; msg.className = "msg ok"; msg.textContent = "Saved, and the email was sent to " + addr + "."; })
             .catch(function (er) { msg.className = "msg err"; msg.textContent = "Saved, but the email did not send: " + er.message; });
         }).catch(function (er) { msg.className = "msg err"; msg.textContent = er.message; });
       } }), msg]));
+    if (affils.length) n.appendChild(h("label", null, ["Show", filt]));
     n.appendChild(list);
     function draw() {
       clear(list);
-      if (!vendors.length) list.appendChild(h("p", { "class": "muted", text: "No vendors yet." }));
-      vendors.forEach(function (v) {
+      var shown = vendors.filter(function (v) { return !filt.value || (v.affils || []).indexOf(filt.value) > -1; });
+      if (!shown.length) list.appendChild(h("p", { "class": "muted", text: vendors.length ? "No vendors have that tag." : "No vendors yet." }));
+      shown.forEach(function (v) {
         function save(patch) { api("POST", "ws-vendor", Object.assign({}, v, patch)).then(function (r) { vendors = r.vendors; draw(); }).catch(function (er) { toast(er.message); }); }
         list.appendChild(h("div", { "class": "card" }, [h("div", { style: "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap" }, [h("strong", { text: v.business }), h("span", { "class": "pill", text: v.active === false ? "Paused" : "Active" })]),
           h("p", { "class": "muted", text: [v.contact, v.email, v.phone].filter(Boolean).join(" · ") }),
+          affilBadges(v.affils, affils),
           v.introSent ? h("p", { "class": "muted", text: "Email sent " + new Date(v.introSent).toLocaleDateString() + (v.introSubject ? ": " + v.introSubject : "") }) : null,
           h("p", { "class": "muted", style: (v.kind === "use" || !v.cert) ? "color:#9b1c1c" : "", text: (v.kind === "use" ? "Uses it in their business" : "Resells in store") + " · " + (v.cert ? "Resale certificate on file" : "No resale certificate on file") }),
-          h("p", null, [h("button", { "class": "btn small", text: "Edit", onclick: function () { f.business.value = v.business; f.contact.value = v.contact || ""; f.email.value = v.email; f.phone.value = v.phone || ""; f.kind.value = v.kind || "resale"; f.cert.checked = v.cert === true; sendOn.checked = false; panel.style.display = "none"; window.scrollTo(0, 0); } }), " ", h("button", { "class": "btn small", text: v.active === false ? "Turn on" : "Pause", onclick: function () { save({ active: v.active === false }); } }), " ",
+          h("p", null, [h("button", { "class": "btn small", text: "Edit", onclick: function () { f.business.value = v.business; f.contact.value = v.contact || ""; f.email.value = v.email; f.phone.value = v.phone || ""; f.kind.value = v.kind || "resale"; f.cert.checked = v.cert === true; tagBoxes.forEach(function (t) { t.el.checked = (v.affils || []).indexOf(t.id) > -1; }); sendOn.checked = false; panel.style.display = "none"; window.scrollTo(0, 0); } }), " ", h("button", { "class": "btn small", text: v.active === false ? "Turn on" : "Pause", onclick: function () { save({ active: v.active === false }); } }), " ",
             h("button", { "class": "btn small", text: "Remove", onclick: function () { if (confirm("Remove " + v.business + "?")) api("POST", "ws-vendor", { email: v.email, op: "delete" }).then(function (r) { vendors = r.vendors; draw(); }).catch(function (er) { toast(er.message); }); } })])]));
       });
     }
