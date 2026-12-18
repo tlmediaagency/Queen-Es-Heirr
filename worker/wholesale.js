@@ -11,7 +11,7 @@ const ID_RE = /^[a-f0-9]{12}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OFF_CENTS = 200;               // wholesale = retail less $2.00 per jar (same rule as the wholesale quote form)
 const MAX_LINES = 40, MAX_QTY = 500, MAX_ORDERS = 400, SESSION_MS = 12 * 3600 * 1000;
-const STATUS_TEXT = { invoiced: "Invoice sent", requested: "Request received", confirmed: "Quote ready to approve", approved: "Approved", delivered: "Delivered", cancelled: "Cancelled" };
+const STATUS_TEXT = { requested: "Request received", confirmed: "Quote ready to approve", approved: "Approved", delivered: "Delivered", cancelled: "Cancelled" };
 
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const one = (v, n) => String(v == null ? "" : v).replace(/[\r\n]+/g, " ").trim().slice(0, n);
@@ -84,7 +84,7 @@ export function buildWsEmail(kind, o, ctx) {
     const inv = o.invoice || {};
     title = `Invoice ${inv.number || ""}`.trim();
     subject = `Invoice ${inv.number || ""} from Queen E's Heirr: ${money(total(o.lines))}`.replace("  ", " ");
-    body = P(`Hi ${esc(first)},`) + P(`Here is your invoice from Queen E's Heirr${inv.due ? `, due <strong>${esc(dayFmt(inv.due))}</strong>` : ""}.`) + table(o.lines) +
+    body = P(`Hi ${esc(first)},`) + P(`Here is your invoice from Queen E's Heirr${o.dropoff ? ` for delivery on <strong>${esc(dayFmt(o.dropoff))}</strong>` : ""}${inv.due ? `, due <strong>${esc(dayFmt(inv.due))}</strong>` : ""}.`) + table(o.lines) +
       (o.ownerNote ? P(`<em>Note from LyKinda:</em> ${esc(o.ownerNote)}`) : "") + btn(ctx.payLink || link, "Pay by card") +
       P(`Prefer to pay another way, like a check? Just reply to this email and we'll sort it out. You can also see all of your orders and invoices in your <a href="${esc(link)}" style="color:${FOREST}">wholesale portal</a>.`);
     text = `Hi ${first},\n\nHere is your invoice ${inv.number || ""} from Queen E's Heirr${inv.due ? ", due " + dayFmt(inv.due) : ""}.\n\n${textLines(o.lines)}\n${o.ownerNote ? "\nNote from LyKinda: " + o.ownerNote + "\n" : ""}\nPay by card: ${ctx.payLink || link}\n\nPrefer to pay another way? Reply to this email.\nPortal: ${link}`;
@@ -204,7 +204,7 @@ export async function wholesalePublic(request, env, url, c, deps) {
     const o = (await readList(env, "wsorders")).find((x) => x.id === id && x.invoice);
     if (!o) return page("We couldn't find that invoice.", 404);
     if (o.paid) return page("This invoice is already paid. Thank you!", 200);
-    if (o.status !== "invoiced") return page("This invoice was cancelled, so there is nothing to pay.", 410);
+    if (o.status === "cancelled") return page("This invoice was cancelled, so there is nothing to pay.", 410);
     try { return Response.redirect(await cardSession(env, deps.stripePost, o, site0), 302); } catch { return page("We couldn't start the card payment. Please try again in a moment, or reply to your invoice email.", 502); }
   }
   if (!c.ok) return json({ error: "Origin not allowed" }, 403, c.headers);
@@ -263,7 +263,7 @@ export async function wholesalePublic(request, env, url, c, deps) {
     if (!vendor) return json({ error: "Please sign in again." }, 401, c.headers);
     const orders = await readList(env, "wsorders");
     const mine = (id) => orders.find((o) => o.id === id && o.vendor === vendor.email);
-    const view = (o) => ({ id: o.id, status: o.status, statusText: o.invoice && o.paid ? "Paid" : STATUS_TEXT[o.status], invoice: o.invoice ? { number: o.invoice.number, due: o.invoice.due || "" } : null, lines: o.lines, total: total(o.lines), note: o.note, ownerNote: o.status === "requested" ? "" : o.ownerNote, dropoff: o.status === "requested" ? "" : o.dropoff, pay: o.pay, paid: !!o.paid, created: o.created });
+    const view = (o) => ({ id: o.id, status: o.status, statusText: o.invoice ? (o.status === "cancelled" ? "Cancelled" : o.status === "delivered" ? "Delivered" : "Invoice sent") + (o.paid ? " · Paid" : "") : STATUS_TEXT[o.status], invoice: o.invoice ? { number: o.invoice.number, due: o.invoice.due || "" } : null, lines: o.lines, total: total(o.lines), note: o.note, ownerNote: o.status === "requested" ? "" : o.ownerNote, dropoff: o.status === "requested" ? "" : o.dropoff, pay: o.pay, paid: !!o.paid, created: o.created });
     if (path === "/ws/me" && request.method === "GET") {
       const catalog = portalCatalog(await loadCatalog(env));
       return json({ vendor: { business: vendor.business, contact: vendor.contact, email: vendor.email }, catalog, orders: orders.filter((o) => o.vendor === vendor.email).sort((a, b) => b.created - a.created).slice(0, 30).map(view) }, 200, { ...c.headers, "Cache-Control": "no-store" });
@@ -287,7 +287,7 @@ export async function wholesalePublic(request, env, url, c, deps) {
         o.pay = body.pay === "card" ? "card" : "dropoff"; o.status = "approved"; o.approvedAt = Date.now(); o.updated = Date.now();
         await writeList(env, "wsorders", orders);
         await notifyOwners(env, "owner_approved", o);
-      } else if (!(o.status === "approved" || o.status === "delivered" || o.status === "invoiced") || o.paid) return json({ error: "Nothing to pay on this order." }, 400, c.headers);
+      } else if (!(o.status === "approved" || o.status === "delivered" ) || o.paid) return json({ error: "Nothing to pay on this order." }, 400, c.headers);
       if (o.pay !== "card" && path === "/ws/approve") return json({ ok: true, order: view(o) }, 200, c.headers);
       const sUrl = await cardSession(env, stripePost, o, site);
       return json({ ok: true, url: sUrl, order: view(o) }, 200, c.headers);
@@ -370,11 +370,12 @@ export async function wholesaleAdminRoute(route, method, body, env, me, deps, j)
       if (sum < MIN_INVOICE_CENTS) throw new Error("Card payments need a total of at least $0.50.");
       if (sum > MAX_INVOICE_CENTS) throw new Error("That total is over the $50,000 limit.");
       let due = ""; if (body.due) { if (!DATE_RE.test(body.due)) throw new Error("Pick a valid due date."); due = body.due; }
+      let dropoff = ""; if (body.dropoff) { if (!DATE_RE.test(body.dropoff)) throw new Error("Pick a valid delivery date."); dropoff = body.dropoff; }
       const orders = await readList(env, "wsorders");
       if (orders.length >= MAX_ORDERS * 2) throw new Error("Too many saved orders. Archive some first.");
       const seq = (parseInt((await env.ADMIN_KV.get("wsinvseq")) || "0", 10) || 0) + 1;
       await env.ADMIN_KV.put("wsinvseq", String(seq));
-      const o = { id: newId(), vendor: v.email, business: v.business, contact: v.contact || "", phone: v.phone || "", lines, note: "", ownerNote: one(body.ownerNote, 500), dropoff: "", status: "invoiced", pay: "card", paid: null,
+      const o = { id: newId(), vendor: v.email, business: v.business, contact: v.contact || "", phone: v.phone || "", lines, note: "", ownerNote: one(body.ownerNote, 500), dropoff: dropoff, status: "approved", approvedAt: Date.now(), pay: "card", paid: null,
         invoice: { number: "QE-" + String(seq).padStart(4, "0"), due, createdBy: me && me.email ? String(me.email).slice(0, 100) : "" }, created: Date.now(), updated: Date.now() };
       let emailed = false, emailError = "";
       if (body.send !== false) {
@@ -420,9 +421,10 @@ export async function wholesaleAdminRoute(route, method, body, env, me, deps, j)
       const o = orders.find((x) => x.id === body.id && ID_RE.test(body.id || ""));
       if (!o) return j({ error: "That order no longer exists." }, 404);
       const action = ["save", "confirm", "delivered", "paid", "cancel", "reopen", "resend"].includes(body.action) ? body.action : "save";
-      if (o.invoice && (action === "confirm" || action === "delivered")) return j({ error: "That step is only for refill orders. Invoices are paid, or cancelled." }, 400);
+      if (o.invoice && action === "confirm") return j({ error: "Invoices don't need a quote. Mark them delivered or paid." }, 400);
       if (!o.invoice && action === "resend") return j({ error: "Only invoices can be resent." }, 400);
       const open = o.status === "requested" || o.status === "confirmed" || o.status === "approved";
+      if (Array.isArray(body.lines) && o.invoice) return j({ error: "An invoice's lines can't be edited. Cancel it and make a new one." }, 400);
       if (Array.isArray(body.lines)) {
         if (!open) return j({ error: "This order is closed, so it can't be edited." }, 400);
         const next = priceLines(await loadCatalog(env), body.lines, stdSize, o.lines);
@@ -440,7 +442,7 @@ export async function wholesaleAdminRoute(route, method, body, env, me, deps, j)
       let emailed = false, emailError = "";
       const mailVendor = async (kind) => { try { await sendMail(env, o.vendor, buildWsEmail(kind, o, ctx)); emailed = true; } catch (e) { emailError = e.message; } };
       if (action === "resend") {
-        if (o.status !== "invoiced" || o.paid) return j({ error: "This invoice is paid or cancelled, so there is nothing to resend." }, 400);
+        if (o.status === "cancelled" || o.paid) return j({ error: "This invoice is paid or cancelled, so there is nothing to resend." }, 400);
         try { await sendMail(env, o.vendor, buildWsEmail("invoice", o, { site, payLink: await payUrl(env, origin, o.id) })); emailed = true; o.invoice.sentAt = Date.now(); } catch (e) { emailError = e.message; }
       } else if (action === "confirm") {
         if (!(o.status === "requested" || o.status === "confirmed")) return j({ error: "This order is already approved or closed." }, 400);
@@ -463,7 +465,7 @@ export async function wholesaleAdminRoute(route, method, body, env, me, deps, j)
         o.status = "cancelled"; if (body.email === true) await mailVendor(o.invoice ? "invoice_void" : "cancelled");
       } else if (action === "reopen") {
         if (o.status !== "cancelled") return j({ error: "Only a cancelled order can be reopened." }, 400);
-        o.status = o.invoice ? "invoiced" : "requested";
+        o.status = o.invoice ? "approved" : "requested";
       }
       o.updated = Date.now();
       await writeList(env, "wsorders", orders);

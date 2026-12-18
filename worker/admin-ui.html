@@ -299,7 +299,7 @@ var HELP = {
   wsorders: { about: "Refill orders from your wholesale vendors (stores that sell your jars).",
     how: ["Vendors send refill requests from the wholesale portal.", "Open one, adjust the items, set a drop-off date, and send the quote.", "The store approves it and chooses to pay by card or at drop-off.", "Mark delivered when you drop it off, then Mark paid (check) or Mark paid (cash) if they pay you directly."], tips: ["Use Cancel to cancel an order and Reopen to bring one back."], kw: "wholesale refill stores vendors quote drop off" },
   wsinvoices: { about: "Bill a wholesale vendor without waiting for them to send a refill request (a route program, a special order, anything).",
-    how: ["Pick the vendor, then add lines: choose a jar from the list or add a custom line with your own description and price.", "Optionally set a due date and a note, then click Create invoice. It is emailed with a Pay by card button.", "If they pay another way, click Mark paid (check) or Mark paid (cash). Use Resend email to send it again."], tips: ["Card payments mark the invoice paid by themselves.", "Vendors also see their invoices in the wholesale portal."], kw: "wholesale invoice bill route program pay vendor" },
+    how: ["Pick the vendor, then add lines: choose a jar from the list or add a custom line with your own description and price.", "Optionally set a due date and a note, then click Create invoice. It is emailed with a Pay by card button.", "If they pay another way, click Mark paid (check) or Mark paid (cash). Use Resend email to send it again.", "The invoice also shows in Refill Orders. Mark it delivered there (or here) when you drop it off. Payment and delivery are tracked separately."], tips: ["Card payments mark the invoice paid by themselves.", "Vendors also see their invoices in the wholesale portal."], kw: "wholesale invoice bill route program pay vendor" },
   wsaffils: { about: "Tags for the groups or organizations your vendors belong to, like PWST, so you can spot them and serve them first when you have something special.",
     how: ["Type a name (and an optional note) and click Add tag.", "Open Wholesale > Vendors, then Edit a vendor and tick the tags that fit.", "Use the Vendors list filter to see every vendor with a tag."], tips: ["Tags show up on the vendor, on their orders and invoices, and in your new-request emails."], kw: "affiliation tag group organization pwst priority vendors" },
   wsvendors: { about: "The stores that are allowed to sign in to your wholesale portal.",
@@ -1157,7 +1157,6 @@ function viewWsOrders(n) {
   loading(n);
   api("GET", "ws-orders").then(function (d) {
     clear(n);
-    d.orders = d.orders.filter(function (o) { return !o.invoice; });
     var show = "open";
     var filt = h("select", { "aria-label": "Show" }, [["open", "Open orders"], ["all", "All orders"]].map(function (o) { return h("option", { value: o[0], text: o[1] }); }));
     var list = h("div");
@@ -1173,7 +1172,7 @@ function viewWsOrders(n) {
     function card(o) {
       var lines = o.lines.map(function (l) { return { id: l.id, size: l.size, name: l.name, qty: l.qty, unitCents: l.unitCents }; });
       var box = h("div", { "class": "card" });
-      var editable = ["requested", "confirmed", "approved"].indexOf(o.status) > -1 && !o.paid;
+      var editable = ["requested", "confirmed", "approved"].indexOf(o.status) > -1 && !o.paid, lineEdit = editable && !o.invoice;
       var date = h("input", { type: "date", value: o.dropoff || "", min: d.today });
       var note = h("textarea", { rows: 2, placeholder: "Note to the vendor (optional)", maxlength: 500 }); note.value = o.ownerNote || "";
       var msg = h("p", { "class": "msg", role: "status" });
@@ -1183,18 +1182,18 @@ function viewWsOrders(n) {
       function drawLines() {
         clear(linesBox);
         lines.forEach(function (l, i) {
-          var q = h("input", { type: "number", min: 1, max: 500, value: l.qty, style: "width:70px", disabled: !editable });
-          var p = h("input", { type: "number", step: "0.01", min: 0, value: (l.unitCents / 100).toFixed(2), style: "width:84px", disabled: !editable, "aria-label": "Price each" });
+          var q = h("input", { type: "number", min: 1, max: 500, value: l.qty, style: "width:70px", disabled: !lineEdit });
+          var p = h("input", { type: "number", step: "0.01", min: 0, value: (l.unitCents / 100).toFixed(2), style: "width:84px", disabled: !lineEdit, "aria-label": "Price each" });
           q.addEventListener("input", function () { l.qty = Math.max(1, parseInt(q.value, 10) || 1); totalEl.textContent = "Total " + money2(sum()); });
           p.addEventListener("input", function () { l.unitCents = Math.max(0, Math.round(parseFloat(p.value || "0") * 100)); totalEl.textContent = "Total " + money2(sum()); });
           linesBox.appendChild(h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0" }, [q, "x", h("span", { text: l.name, style: "flex:1;min-width:140px" }), "$", p,
-            editable ? h("button", { "class": "btn small", text: "Remove", onclick: function () { if (lines.length > 1) { lines.splice(i, 1); drawLines(); } else toast("An order needs at least one item."); } }) : null]));
+            lineEdit ? h("button", { "class": "btn small", text: "Remove", onclick: function () { if (lines.length > 1) { lines.splice(i, 1); drawLines(); } else toast("An order needs at least one item."); } }) : null]));
         });
         totalEl.textContent = "Total " + money2(sum());
       }
       drawLines();
       var add = null;
-      if (editable) {
+      if (lineEdit) {
         var sel = h("select", { "aria-label": "Add an item" }, [h("option", { value: "", text: "Add an item..." })]);
         d.catalog.forEach(function (p) { p.sizes.forEach(function (s) { sel.appendChild(h("option", { value: p.id + "|" + s.label, text: p.name + " (" + s.label + ") " + money2(s.cents) })); }); });
         sel.addEventListener("change", function () {
@@ -1208,7 +1207,7 @@ function viewWsOrders(n) {
       function go(action, extra) {
         msg.className = "msg"; msg.textContent = "Working...";
         var payload = { id: o.id, action: action, dropoff: date.value, ownerNote: note.value };
-        if (editable) payload.lines = lines;
+        if (lineEdit) payload.lines = lines;
         Object.keys(extra || {}).forEach(function (k) { payload[k] = extra[k]; });
         return api("POST", "ws-order", payload).then(function (r) {
           var i = d.orders.indexOf(o); d.orders[i] = r.order; o = r.order;
@@ -1229,12 +1228,13 @@ function viewWsOrders(n) {
       }
       if (o.status !== "delivered" && o.status !== "cancelled") acts.push(h("button", { "class": "btn small", text: "Cancel", onclick: function () { if (confirm("Cancel this order?")) go("cancel", { email: confirm("Email the vendor that it was cancelled?") }); } }));
       if (o.status === "cancelled") acts.push(h("button", { "class": "btn small", text: "Reopen", onclick: function () { go("reopen"); } }));
-      [h("div", { style: "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap" }, [h("strong", { text: o.business }), h("span", { "class": "pill" + (o.status === "requested" ? " event" : ""), text: WS_STATUS[o.status] + (o.paid ? " · Paid" : "") })]),
-        h("p", { "class": "muted", text: [o.contact, o.vendor, o.phone].filter(Boolean).join(" · ") + " · requested " + new Date(o.created).toLocaleDateString() }),
+      [h("div", { style: "display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap" }, [h("strong", { text: o.business }), h("span", { "class": "pill" + (o.status === "requested" ? " event" : ""), text: (o.invoice && o.status === "approved" ? "Invoiced · deliver" : WS_STATUS[o.status]) + (o.paid ? " · Paid" : "") })]),
+        h("p", { "class": "muted", text: [o.contact, o.vendor, o.phone].filter(Boolean).join(" · ") + (o.invoice ? " · created " : " · requested ") + new Date(o.created).toLocaleDateString() }),
         affilBadges(o.affils, d.affils),
+        o.invoice ? h("p", { "class": "muted", text: "Invoice " + o.invoice.number + (o.invoice.due ? " · due " + o.invoice.due : "") + " · " + (o.paid ? "paid" : "not paid yet") + ". Manage it under Wholesale > Invoices." }) : null,
         o.note ? h("p", { text: "Their note: " + o.note }) : null,
         h("p", { "class": "muted", style: (o.kind === "use" || !o.cert) ? "color:#9b1c1c;font-weight:600" : "", text: o.kind === "use" ? "Uses the product in their business (restaurant/service). Sales tax may apply, so check with your accountant. This portal does not add tax." : (o.cert ? "Resells in their store. Resale certificate on file, no tax." : "Resells in their store, but NO resale certificate on file yet. Get one before treating this as tax-free.") }),
-        o.pay ? h("p", { "class": "muted", text: "Vendor chose: " + (o.pay === "card" ? "pay by card online" : "pay at drop-off") }) : null,
+        o.pay && !o.invoice ? h("p", { "class": "muted", text: "Vendor chose: " + (o.pay === "card" ? "pay by card online" : "pay at drop-off") }) : null,
         linesBox, totalEl,
         editable ? h("label", null, ["Drop-off date", date]) : (o.dropoff ? h("p", { text: "Drop-off: " + o.dropoff }) : null),
         editable ? add : null, editable ? note : null,
@@ -1296,7 +1296,7 @@ function viewWsInvoices(n) {
     var vsel = h("select", { "aria-label": "Vendor" }, [h("option", { value: "", text: "Choose a vendor..." })].concat(d.vendors.filter(function (v) { return v.active; }).map(function (v) {
       var tags = (affilOf[v.email] || []).map(function (id) { var a = (d.affils || []).filter(function (x) { return x.id === id; })[0]; return a ? a.name : ""; }).filter(Boolean);
       return h("option", { value: v.email, text: v.business + (tags.length ? " ★ " + tags.join(", ") : "") }); })));
-    var due = h("input", { type: "date", min: d.today, "aria-label": "Due date" });
+    var due = h("input", { type: "date", min: d.today, "aria-label": "Due date" }), ddate = h("input", { type: "date", min: d.today, "aria-label": "Delivery date" });
     var note = h("textarea", { rows: 2, maxlength: 500, placeholder: "Note to the vendor (optional)", "aria-label": "Note" });
     var sendBox = h("input", { type: "checkbox", checked: true });
     var linesBox = h("div"), totalEl = h("strong"), list = h("div");
@@ -1326,21 +1326,21 @@ function viewWsInvoices(n) {
       if (!lines.length || ok.length !== lines.length) { msg.className = "msg err"; msg.textContent = "Add at least one line, and give every line a description and a price."; return; }
       if (!confirm("Create this invoice for " + money2(sum()) + (sendBox.checked ? " and email it to the vendor now?" : "? (It will not be emailed.)"))) return;
       create.disabled = true; msg.className = "msg"; msg.textContent = "Creating...";
-      api("POST", "ws-invoice", { email: vsel.value, lines: lines, due: due.value, ownerNote: note.value, send: sendBox.checked }).then(function (r) {
+      api("POST", "ws-invoice", { email: vsel.value, lines: lines, due: due.value, dropoff: ddate.value, ownerNote: note.value, send: sendBox.checked }).then(function (r) {
         r.order.affils = affilOf[r.order.vendor] || [];
-        invoices.unshift(r.order); lines = []; drawLines(); vsel.value = ""; due.value = ""; note.value = "";
+        invoices.unshift(r.order); lines = []; drawLines(); vsel.value = ""; due.value = ""; ddate.value = ""; note.value = "";
         msg.className = "msg ok"; msg.textContent = "Invoice " + r.order.invoice.number + " created." + (r.emailed ? " Email sent to the vendor." : "") + (r.emailError ? " The email did not send: " + r.emailError + " You can use Resend email later." : "");
         draw();
       }).catch(function (er) { msg.className = "msg err"; msg.textContent = er.message; }).then(function () { create.disabled = false; });
     } });
-    n.appendChild(h("p", { "class": "muted", text: "Bill a vendor without waiting for a refill request. They get an email with a Pay by card button, and the invoice also shows in their wholesale portal. Card payments mark it paid automatically." }));
+    n.appendChild(h("p", { "class": "muted", text: "Bill a vendor without waiting for a refill request. They get an email with a Pay by card button, and the invoice also shows in their wholesale portal. Card payments mark it paid automatically. Invoices also appear in Refill Orders so you can track delivery separately from payment." }));
     n.appendChild(h("div", { "class": "card" }, [h("h3", { text: "New invoice" }), h("label", null, ["Vendor", vsel]), linesBox, totalEl,
       h("p", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [catSel, h("button", { "class": "btn small", type: "button", text: "+ Custom line", onclick: function () { lines.push({ name: "", qty: 1, unitCents: 0 }); drawLines(); } })]),
-      h("label", null, ["Due date (optional)", due]), note, h("label", { "class": "chk" }, [sendBox, "Email it to the vendor now"]), create, msg]));
+      h("label", null, ["Due date (optional)", due]), h("label", null, ["Delivery date (optional, you can set it later in Refill Orders)", ddate]), note, h("label", { "class": "chk" }, [sendBox, "Email it to the vendor now"]), create, msg]));
     n.appendChild(h("h3", { text: "Invoices" }));
     n.appendChild(list);
     drawLines();
-    function status(o) { return o.paid ? "Paid" + (o.paid.method !== "card" ? " (" + o.paid.method + ")" : "") : o.status === "cancelled" ? "Cancelled" : (o.invoice.due && o.invoice.due < d.today ? "Overdue" : "Unpaid"); }
+    function status(o) { return o.status === "cancelled" ? "Cancelled" : (o.paid ? "Paid" + (o.paid.method !== "card" ? " (" + o.paid.method + ")" : "") : (o.invoice.due && o.invoice.due < d.today ? "Overdue" : "Unpaid")) + " · " + (o.status === "delivered" ? "Delivered" : "Not delivered yet"); }
     function draw() {
       clear(list);
       if (!invoices.length) list.appendChild(h("p", { "class": "muted", text: "No invoices yet." }));
@@ -1355,8 +1355,9 @@ function viewWsInvoices(n) {
           var mm = fresh.querySelector(".msg"); mm.className = "msg ok"; mm.textContent = "Saved." + (r.emailed ? " Email sent." : "") + (r.emailError ? " The email did not send: " + r.emailError : "");
         }).catch(function (er) { m.className = "msg err"; m.textContent = er.message; });
       }
-      var open = !o.paid && o.status === "invoiced", acts = [];
+      var open = !o.paid && o.status !== "cancelled", acts = [];
       if (open) {
+        if (o.status !== "delivered") acts.push(h("button", { "class": "btn small", text: "Mark delivered", onclick: function () { go("delivered", { email: false }); } }));
         acts.push(h("button", { "class": "btn small primary", text: "Resend email", onclick: function () { if (confirm("Email this invoice to " + o.vendor + " again?")) go("resend"); } }));
         acts.push(h("button", { "class": "btn small", text: "Mark paid (check)", onclick: function () { go("paid", { paidMethod: "check" }); } }));
         acts.push(h("button", { "class": "btn small", text: "Mark paid (cash)", onclick: function () { go("paid", { paidMethod: "cash" }); } }));

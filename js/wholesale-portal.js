@@ -82,7 +82,7 @@
     var top = h("p", { "class": "center" }, [h("button", { "class": "btn ghost", type: "button", text: "Sign out", onclick: function () { signOut(); login(); } })]);
     if (note) root.appendChild(h("p", { "class": "ws-card", role: "status", text: note }));
     var focus = qs.get("order");
-    var isPast = function (o) { return o.status === "delivered" || o.status === "cancelled" || (o.invoice && o.paid); };
+    var isPast = function (o) { return o.invoice ? (o.status === "cancelled" || (o.status === "delivered" && o.paid)) : (o.status === "delivered" || o.status === "cancelled"); };
     var open = me.orders.filter(function (o) { return !isPast(o); });
     var past = me.orders.filter(isPast);
     root.appendChild(refillForm());
@@ -103,8 +103,9 @@
     function pay() { say(m, "Opening secure payment..."); api("POST", "/ws/pay", { id: o.id }).then(function (r) { location.href = r.url; }).catch(function (er) { say(m, er.message, true); }); }
     if (o.invoice) {
       box.appendChild(h("p", { "class": "muted", text: "Invoice " + o.invoice.number + (o.invoice.due ? " · due " + day(o.invoice.due) : "") }));
-      if (!o.paid && o.status === "invoiced") acts.appendChild(h("button", { "class": "btn", type: "button", text: "Pay by card", onclick: pay }));
+      if (!o.paid && (o.status === "approved" || o.status === "delivered")) acts.appendChild(h("button", { "class": "btn", type: "button", text: "Pay by card", onclick: pay }));
       if (o.paid) box.appendChild(h("p", { "class": "muted", text: "Paid. Thank you!" }));
+      if (o.status === "approved" && !o.dropoff) box.appendChild(h("p", { "class": "muted", text: "We'll be in touch about delivery." }));
     }
     if (o.status === "requested") box.appendChild(h("p", { "class": "muted", text: "LyKinda is reviewing this. You'll get an email with the final quote and drop-off date to approve." }));
     if (o.status === "confirmed") {
@@ -114,11 +115,11 @@
       acts.appendChild(h("button", { "class": "btn ghost", type: "button", text: "Approve and pay at drop-off", onclick: function () {
         say(m, "Approving..."); api("POST", "/ws/approve", { id: o.id, pay: "dropoff" }).then(function () { load("Approved. We'll see you on " + day(o.dropoff) + "."); }).catch(function (er) { say(m, er.message, true); }); } }));
     }
-    if (o.status === "approved" && !o.paid) {
+    if (o.status === "approved" && !o.paid && !o.invoice) {
       box.appendChild(h("p", { "class": "muted", text: o.pay === "card" ? "Approved. Your card payment isn't finished yet." : "Approved. Please bring a check to the drop-off." }));
       if (o.pay === "card") acts.appendChild(h("button", { "class": "btn", type: "button", text: "Pay by card now", onclick: pay }));
     }
-    if (o.status === "delivered" && !o.paid) acts.appendChild(h("button", { "class": "btn", type: "button", text: "Pay by card", onclick: pay }));
+    if (o.status === "delivered" && !o.paid && !o.invoice) acts.appendChild(h("button", { "class": "btn", type: "button", text: "Pay by card", onclick: pay }));
     if (o.status === "requested" || o.status === "confirmed") acts.appendChild(h("button", { "class": "btn ghost", type: "button", text: "Cancel request", onclick: function () {
       if (confirm("Cancel this request?")) api("POST", "/ws/cancel", { id: o.id }).then(function () { load("Request cancelled."); }).catch(function (er) { say(m, er.message, true); }); } }));
     box.appendChild(acts); box.appendChild(m);
